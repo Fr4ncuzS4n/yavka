@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Фон адаптивной иконки — акцент приложения (AppPalette.accent). -->
+    <color name="ic_launcher_background">#176B62</color>
+</resources>
