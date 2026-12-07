@@ -23,6 +23,10 @@ import 'sheets_api.dart';
 /// меняет: только отмечает ячейку пары цветом (и временем при опоздании).
 /// Месяц подбирается из названия таблицы «МЕСЯЦ : ГОД», раскладка
 /// журнала — из настройки, которую пользователь заполняет один раз.
+///
+/// Данные из таблицы загружаются автоматически (сверка и подгонка списка
+/// группы и отметок), а отправка в таблицу происходит только по явной
+/// кнопке [send].
 class CloudSyncController extends ChangeNotifier {
   CloudSyncController({
     required this.attendance,
@@ -57,7 +61,6 @@ class CloudSyncController extends ChangeNotifier {
   String? _error;
   DateTime? _lastSyncAt;
   JournalSyncResult? _lastResult;
-  Timer? _debounce;
 
   CloudSettings get settings => _settings;
 
@@ -81,8 +84,6 @@ class CloudSyncController extends ChangeNotifier {
 
   String get spreadsheetUrl => _settings.spreadsheetUrl;
 
-  bool get autoSync => _settings.autoSync;
-
   /// Настройка журнала, если пользователь её уже заполнил.
   JournalMapping? get journalMapping => _settings.journalMapping;
 
@@ -99,11 +100,7 @@ class CloudSyncController extends ChangeNotifier {
   /// Почта аккаунта Google, если вход выполнен и почта известна.
   String? get accountEmail => auth.accountEmail;
 
-  bool _hasAutoSyncInvolved() =>
-      isConfigured &&
-      isSignedIn &&
-      autoSync &&
-      journalMapping != null;
+  bool _canPull() => isConfigured && isSignedIn && journalMapping != null;
 
   /// Сохраняет имя, которым подписываются уведомления о отметках.
   Future<void> setDisplayName(String value) async {
@@ -119,8 +116,8 @@ class CloudSyncController extends ChangeNotifier {
     }
   }
 
-  /// Загружает настройки, восстанавливает вход и (если включена
-  /// автосинхронизация) подтягивает отметки из таблицы.
+  /// Загружает настройки, восстанавливает вход и подтягивает отметки из
+  /// таблицы, чтобы приложение работало с актуальными данными журнала.
   Future<void> initialize() async {
     if (_initialized) return;
     _initialized = true;
@@ -139,9 +136,8 @@ class CloudSyncController extends ChangeNotifier {
       // аккаунта, к которой привязывается расписание.
       await auth.restore();
       await _rebindSchedule();
-      if (_hasAutoSyncInvolved()) {
+      if (_canPull()) {
         await _pull();
-        await _push();
       }
     } catch (error) {
       _error = _message(error);
@@ -157,9 +153,8 @@ class CloudSyncController extends ChangeNotifier {
       await auth.signIn();
       // Расписание новой почты должно быть загружено до синхронизации.
       await _rebindSchedule();
-      if (_hasAutoSyncInvolved()) {
+      if (_canPull()) {
         await _pull();
-        await _push();
       }
     });
   }
@@ -192,9 +187,8 @@ class CloudSyncController extends ChangeNotifier {
       _journalMonth = null;
       notifyListeners();
 
-      if (_hasAutoSyncInvolved()) {
+      if (_canPull()) {
         await _pull();
-        await _push();
       }
     });
   }
@@ -209,17 +203,6 @@ class CloudSyncController extends ChangeNotifier {
       _journalMonth = null;
       notifyListeners();
     });
-  }
-
-  Future<void> setAutoSync(bool value) async {
-    _settings = _settings.copyWith(autoSync: value);
-    notifyListeners();
-    try {
-      await _settingsStore.save(_settings);
-    } catch (error) {
-      _error = _message(error);
-      notifyListeners();
-    }
   }
 
   /// Листы подключённой таблицы — для выбора листа журнала в настройке.
@@ -277,9 +260,8 @@ class CloudSyncController extends ChangeNotifier {
       await _saveSettings();
       notifyListeners();
 
-      if (_hasAutoSyncInvolved()) {
+      if (_canPull()) {
         await _pull();
-        await _push();
       }
     });
   }
@@ -330,7 +312,12 @@ class CloudSyncController extends ChangeNotifier {
         webClientId: client.webClientId,
       );
 
-  Future<void> syncNow() async {
+  /// Отправляет отметки в таблицу по кнопке «Отправить».
+  ///
+  /// Сначала сверяется с таблицей и подгоняет под неё список группы и
+  /// отметки (как при [pullNow]), затем отправляет локальные отметки.
+  /// Сама по себе отметка в приложении в таблицу не уходит.
+  Future<void> send() async {
     await _run(() async {
       _requireConfigured();
       _requireSignedIn();
@@ -340,6 +327,8 @@ class CloudSyncController extends ChangeNotifier {
     });
   }
 
+  /// Сверяется с таблицей и подгоняет под неё данные приложения, ничего
+  /// в таблицу не отправляя.
   Future<void> pullNow() async {
     await _run(() async {
       _requireConfigured();
@@ -517,14 +506,9 @@ class CloudSyncController extends ChangeNotifier {
   void _onAttendanceChanged() {
     if (_applyingRemote) return;
 
+    // Отметка ждёт явной отправки кнопкой «Отправить».
     _pending = true;
     notifyListeners();
-
-    if (!_hasAutoSyncInvolved()) return;
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 1500), () {
-      unawaited(syncNow());
-    });
   }
 
   void _onAuthChanged() {
@@ -554,7 +538,6 @@ class CloudSyncController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _debounce?.cancel();
     attendance.removeListener(_onAttendanceChanged);
     auth.removeListener(_onAuthChanged);
     super.dispose();

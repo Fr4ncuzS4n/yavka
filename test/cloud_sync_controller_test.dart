@@ -195,6 +195,10 @@ void main() {
     // Месяц подобрался из названия таблицы.
     expect(env.cloud.journalMonth, month);
 
+    // Сохранение настройки ничего не отправляет: отметка ждёт кнопки.
+    expect(env.api.batchUpdateCalls, 0);
+    await env.cloud.send();
+
     // Отметка «пришёл» легла во все колонки пар блока 9 ноября.
     expect(
       env.api.cell(tabTitle, 3, blockStart(9)).backgroundColor,
@@ -214,6 +218,83 @@ void main() {
         expect(request, 'updateCells');
       }
     }
+  });
+
+  test('отметка ждёт кнопки «Отправить» и не уходит сама', () async {
+    final env = build();
+    await connectJournal(env.cloud, env.api);
+    await env.cloud.saveJournalMapping(
+      const JournalMapping(
+        tabTitle: tabTitle,
+        dayRow: 1,
+        fioColumn: 1,
+        firstStudentRow: 3,
+      ),
+    );
+
+    env.attendance.mark(
+      maria,
+      AttendanceStatus.came,
+      DateTime(2026, 11, 9, 9, 15),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    // Ни таймера, ни автосохранения: в таблицу пока ничего не ушло.
+    expect(env.cloud.hasPendingChanges, isTrue);
+    expect(env.api.batchUpdateCalls, 0);
+    expect(env.api.cell(tabTitle, 4, blockStart(9)).backgroundColor, isNull);
+
+    await env.cloud.send();
+
+    expect(env.cloud.hasPendingChanges, isFalse);
+    expect(env.api.batchUpdateCalls, 1);
+    expect(env.api.cell(tabTitle, 4, blockStart(9)).backgroundColor, 0x00FF00);
+  });
+
+  test('отправка сначала подгоняет данные по таблице', () async {
+    final env = build(
+      entries: {
+        '1': AttendanceEntry(
+          status: AttendanceStatus.came,
+          markedAt: DateTime(2026, 11, 9, 9),
+        ),
+      },
+    );
+    await connectJournal(env.cloud, env.api);
+    await env.cloud.saveJournalMapping(
+      const JournalMapping(
+        tabTitle: tabTitle,
+        dayRow: 1,
+        fioColumn: 1,
+        firstStudentRow: 3,
+      ),
+    );
+
+    // Пока приложение работало локально, в таблицу добавили студента.
+    const ivan = Student(id: '4', fullName: 'Иван Новый');
+    seedJournal(
+      env.api,
+      month: month,
+      pairsByDay: pairsByDay,
+      students: const [alexey, maria, ivan],
+    );
+    expect(
+      env.attendance.students.map((student) => student.fullName),
+      isNot(contains(ivan.fullName)),
+    );
+
+    await env.cloud.send();
+
+    // Кнопка сначала сверилась с таблицей: новый студент появился в
+    // списке, а локальная отметка после этого ушла в журнал.
+    expect(
+      env.attendance.students.map((student) => student.fullName),
+      contains(ivan.fullName),
+    );
+    expect(
+      env.api.cell(tabTitle, 3, blockStart(9)).backgroundColor,
+      0x00FF00,
+    );
   });
 
   test('настройка сохраняется между запусками', () async {
@@ -243,7 +324,7 @@ void main() {
     final env = build();
     await connectJournal(env.cloud, env.api);
 
-    await env.cloud.syncNow();
+    await env.cloud.send();
 
     expect(env.cloud.error, contains('настройте журнал'));
   });
@@ -269,10 +350,11 @@ void main() {
       ),
     );
 
-    // Обрывок — предупреждение, а не блокировка: синхронизация идёт.
+    // Обрывок — предупреждение, а не блокировка: отправка идёт.
     expect(env.cloud.error, isNull);
+    expect(env.api.batchUpdateCalls, 0);
 
-    await env.cloud.syncNow();
+    await env.cloud.send();
     expect(env.cloud.error, isNull);
     // Отметки за обрывок не ушли, но приложение сообщило об этом.
     expect(env.api.batchUpdateCalls, 0);
@@ -501,6 +583,7 @@ void main() {
       ),
     );
 
+    await env.cloud.send();
     expect(env.cloud.error, contains('Редактор'));
     expect(env.cloud.isSignedIn, isTrue);
   });

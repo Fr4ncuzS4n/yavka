@@ -301,17 +301,12 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                 _SectionCard(
                   title: 'Синхронизация',
                   children: [
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Автосохранение'),
-                      subtitle: const Text(
-                        'Отправлять отметки в таблицу через пару секунд '
-                        'после изменения.',
-                      ),
-                      value: cloud.autoSync,
-                      onChanged: cloud.setAutoSync,
+                    const Text(
+                      'Приложение сверяется с таблицей и подгоняет под неё '
+                      'список группы и отметки. Отправка в таблицу идёт '
+                      'только по кнопке «Отправить».',
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     Text(
                       cloud.lastSyncAt == null
                           ? 'Ещё не синхронизировалось'
@@ -366,7 +361,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                         FilledButton.icon(
                           onPressed: cloud.isBusy || !cloud.isConfigured
                               ? null
-                              : () => _runAction(cloud.syncNow),
+                              : () => _runAction(cloud.send),
                           icon: const Icon(Icons.cloud_upload_outlined),
                           label: const Text('Отправить'),
                         ),
@@ -553,7 +548,7 @@ class _StatusCard extends StatelessWidget {
       color = scheme.tertiary;
     } else {
       icon = Icons.cloud_done_outlined;
-      title = 'Синхронизация включена';
+      title = 'Данные сверены с таблицей';
     }
 
     final message = cloud.error ??

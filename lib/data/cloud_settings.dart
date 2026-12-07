@@ -6,7 +6,6 @@ import '../services/cloud/journal_mapping.dart';
 class CloudSettings {
   const CloudSettings({
     this.spreadsheetId,
-    this.autoSync = true,
     this.clientId,
     this.clientSecret,
     this.webClientId,
@@ -21,9 +20,6 @@ class CloudSettings {
 
   /// ID таблицы из ссылки `docs.google.com/spreadsheets/d/<ID>/edit`.
   final String? spreadsheetId;
-
-  /// Автоматически отправлять отметки после изменения.
-  final bool autoSync;
 
   /// OAuth Client ID для Android/iOS/Linux/Windows (тип «Desktop app»).
   final String? clientId;
@@ -89,7 +85,6 @@ class CloudSettings {
 
   CloudSettings copyWith({
     String? spreadsheetId,
-    bool? autoSync,
     String? clientId,
     String? clientSecret,
     String? webClientId,
@@ -107,7 +102,6 @@ class CloudSettings {
     spreadsheetId: clearSpreadsheet
         ? null
         : (spreadsheetId ?? this.spreadsheetId),
-    autoSync: autoSync ?? this.autoSync,
     clientId: clientId ?? this.clientId,
     clientSecret: clearClientSecret
         ? null
@@ -156,7 +150,6 @@ class SharedPreferencesCloudSettingsStore implements CloudSettingsStore {
   SharedPreferencesCloudSettingsStore(this._preferences);
 
   static const _spreadsheetIdKey = 'yavka.cloud.spreadsheet_id';
-  static const _autoSyncKey = 'yavka.cloud.auto_sync';
   static const _clientIdKey = 'yavka.cloud.client_id';
   static const _clientSecretKey = 'yavka.cloud.client_secret';
   static const _webClientIdKey = 'yavka.cloud.web_client_id';
@@ -179,7 +172,6 @@ class SharedPreferencesCloudSettingsStore implements CloudSettingsStore {
       spreadsheetId: spreadsheetId == null || spreadsheetId.trim().isEmpty
           ? null
           : spreadsheetId.trim(),
-      autoSync: _preferences.getBool(_autoSyncKey) ?? true,
       clientId: _preferences.getString(_clientIdKey),
       clientSecret: _preferences.getString(_clientSecretKey),
       webClientId: _preferences.getString(_webClientIdKey),
@@ -202,7 +194,6 @@ class SharedPreferencesCloudSettingsStore implements CloudSettingsStore {
         _preferences.remove(_spreadsheetIdKey)
       else
         _preferences.setString(_spreadsheetIdKey, settings.spreadsheetId!),
-      _preferences.setBool(_autoSyncKey, settings.autoSync),
       if (settings.clientId == null)
         _preferences.remove(_clientIdKey)
       else
